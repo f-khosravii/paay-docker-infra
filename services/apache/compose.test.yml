@@ -1,0 +1,12 @@
+services:
+  apache:
+    restart: "no"
+
+    ports:
+      - "${APACHE_BIND_IP:-127.0.0.1}:${APACHE_PORT:-8084}:80"
+
+    tmpfs:
+      - /usr/local/apache2/logs:rw,noexec,nosuid,size=16m
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    read_only: true

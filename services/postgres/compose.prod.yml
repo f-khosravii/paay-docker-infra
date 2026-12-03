@@ -1,0 +1,48 @@
+services:
+  postgres:
+    container_name: paay-${PAAY_ENV:-prod}-postgres
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    entrypoint:
+      - sh
+      - -c
+      - |
+        pw="$${POSTGRES_PASSWORD:-}"
+        if [ -z "$$pw" ] && [ -n "$${POSTGRES_PASSWORD_FILE:-}" ] && [ -r "$${POSTGRES_PASSWORD_FILE}" ]; then
+          pw="$$(cat "$${POSTGRES_PASSWORD_FILE}")"
+        fi
+        case "$$pw" in
+          ""|*CHANGE_ME_*)
+            echo "POSTGRES_PASSWORD must be set to a strong password in services/postgres/.env.prod (or POSTGRES_PASSWORD_FILE)" >&2
+            exit 1
+            ;;
+        esac
+        exec docker-entrypoint.sh postgres
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    mem_limit: ${POSTGRES_MEM_LIMIT:-1g}
+    cpus: ${POSTGRES_CPUS:-1.0}
+    pids_limit: ${POSTGRES_PIDS_LIMIT:-200}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  postgres_data:
+    name: paay-${PAAY_ENV:-prod}-postgres-data

@@ -1,0 +1,43 @@
+services:
+  elasticsearch:
+    image: elastic/elasticsearch:${ELASTICSEARCH_VERSION:-9.5.4}
+    container_name: paay-${PAAY_ENV:-local}-elasticsearch
+    profiles:
+      - elasticsearch
+      - all
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          pw="$${ELASTIC_PASSWORD:-}"
+          if [ -z "$$pw" ] && [ -n "$${ELASTIC_PASSWORD_FILE:-}" ] && [ -r "$${ELASTIC_PASSWORD_FILE}" ]; then
+            pw="$$(cat "$${ELASTIC_PASSWORD_FILE}")"
+          fi
+          if [ -n "$$pw" ]; then
+            curl -fsS -u "elastic:$$pw" http://127.0.0.1:9200/_cluster/health >/dev/null || exit 1
+          else
+            curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null || exit 1
+          fi
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - infra
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend}

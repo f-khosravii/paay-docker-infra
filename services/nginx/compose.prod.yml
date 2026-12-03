@@ -1,0 +1,47 @@
+services:
+  nginx:
+    container_name: paay-${PAAY_ENV:-prod}-nginx
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    labels:
+      - "traefik.enable=${NGINX_TRAEFIK_ENABLE:-false}"
+      - "traefik.http.routers.paay-nginx.rule=Host(`${NGINX_HOST:-nginx.localhost}`)"
+      - "traefik.http.routers.paay-nginx.entrypoints=websecure"
+      - "traefik.http.routers.paay-nginx.tls.certresolver=letsencrypt"
+      - "traefik.http.services.paay-nginx.loadbalancer.server.port=80"
+      - "traefik.docker.network=${PROXY_NETWORK:-proxy-prod}"
+
+    tmpfs:
+      - /var/cache/nginx:rw,noexec,nosuid,size=64m
+      - /var/run:rw,noexec,nosuid,size=8m
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    mem_limit: ${NGINX_MEM_LIMIT:-256m}
+    cpus: ${NGINX_CPUS:-0.5}
+    pids_limit: ${NGINX_PIDS_LIMIT:-100}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy-prod}

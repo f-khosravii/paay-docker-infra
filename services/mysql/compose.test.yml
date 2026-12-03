@@ -1,0 +1,20 @@
+services:
+  mysql:
+    restart: "no"
+
+    command:
+      - --innodb-flush-log-at-trx-commit=0
+      - --sync-binlog=0
+
+    ports:
+      - "${MYSQL_BIND_IP:-127.0.0.1}:${MYSQL_PORT:-3309}:3306"
+
+    tmpfs:
+      - /var/lib/mysql:rw,noexec,nosuid,size=${MYSQL_TEST_TMPFS_SIZE:-512m}
+
+    healthcheck:
+      test: ["CMD-SHELL", "pw=\"$${MYSQL_ROOT_PASSWORD:-}\"; if [ -z \"$$pw\" ] && [ -n \"$${MYSQL_ROOT_PASSWORD_FILE:-}\" ] && [ -r \"$$MYSQL_ROOT_PASSWORD_FILE\" ]; then pw=$$(cat \"$$MYSQL_ROOT_PASSWORD_FILE\"); fi; MYSQL_PWD=\"$$pw\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 15s

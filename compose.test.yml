@@ -1,0 +1,16 @@
+include:
+  - services/postgres/compose.test.yml
+  - services/redis/compose.test.yml
+  - services/mariadb/compose.test.yml
+  - services/mysql/compose.test.yml
+  - services/elasticsearch/compose.test.yml
+  - services/traefik/compose.test.yml
+  - services/nginx/compose.test.yml
+  - services/apache/compose.test.yml
+  - services/mailpit/compose.test.yml
+  - services/rustfs/compose.test.yml
+  - services/prometheus/compose.test.yml
+  - services/node-exporter/compose.test.yml
+  - services/grafana/compose.test.yml
+  - services/portainer/compose.test.yml
+  - services/apisix/compose.test.yml

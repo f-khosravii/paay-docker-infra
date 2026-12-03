@@ -1,0 +1,29 @@
+services:
+  __SERVICE__:
+    image: __IMAGE__:${__SERVICE_UPPER___VERSION:-latest}
+    container_name: paay-${PAAY_ENV:-local}-__SERVICE__
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    healthcheck:
+      test: ["CMD-SHELL", "exit 0"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - infra
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend}

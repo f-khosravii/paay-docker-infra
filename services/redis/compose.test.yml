@@ -1,0 +1,43 @@
+services:
+  redis:
+    restart: "no"
+
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        printf 'save ""\nappendonly no\n' > /tmp/redis.conf
+        pw="$${REDIS_PASSWORD:-}"
+        if [ -z "$$pw" ] && [ -n "$${REDIS_PASSWORD_FILE:-}" ] && [ -r "$${REDIS_PASSWORD_FILE}" ]; then
+          pw="$$(cat "$${REDIS_PASSWORD_FILE}")"
+        fi
+        if [ -n "$$pw" ]; then
+          pw=$$(printf '%s' "$$pw" | sed 's/\\/\\\\/g; s/"/\\"/g')
+          printf 'requirepass "%s"\n' "$$pw" >> /tmp/redis.conf
+        fi
+        exec redis-server /tmp/redis.conf
+
+    ports:
+      - "${REDIS_BIND_IP:-127.0.0.1}:${REDIS_PORT:-6380}:6379"
+
+    tmpfs:
+      - /data:rw,noexec,nosuid,size=${REDIS_TEST_TMPFS_SIZE:-128m}
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          pw="$${REDIS_PASSWORD:-}"
+          if [ -z "$$pw" ] && [ -n "$${REDIS_PASSWORD_FILE:-}" ] && [ -r "$${REDIS_PASSWORD_FILE}" ]; then
+            pw="$$(cat "$${REDIS_PASSWORD_FILE}")"
+          fi
+          if [ -n "$$pw" ]; then
+            REDISCLI_AUTH="$$pw" redis-cli ping | grep -q PONG
+          else
+            redis-cli ping | grep -q PONG
+          fi
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 2s

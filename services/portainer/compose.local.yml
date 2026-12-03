@@ -1,0 +1,13 @@
+services:
+  portainer:
+    restart: unless-stopped
+
+    ports:
+      - "${PORTAINER_BIND_IP:-127.0.0.1}:${PORTAINER_PORT:-9410}:9000"
+
+    volumes:
+      - portainer_data:/data
+
+volumes:
+  portainer_data:
+    name: paay-${PAAY_ENV:-local}-portainer-data

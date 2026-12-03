@@ -1,0 +1,27 @@
+services:
+  elasticsearch:
+    restart: "no"
+
+    ports:
+      - "${ELASTIC_BIND_IP:-127.0.0.1}:${ELASTIC_PORT:-9201}:9200"
+
+    tmpfs:
+      - /usr/share/elasticsearch/data:rw,noexec,nosuid,uid=1000,gid=0,size=${ELASTIC_TEST_TMPFS_SIZE:-512m}
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          pw="$${ELASTIC_PASSWORD:-}"
+          if [ -z "$$pw" ] && [ -n "$${ELASTIC_PASSWORD_FILE:-}" ] && [ -r "$${ELASTIC_PASSWORD_FILE}" ]; then
+            pw="$$(cat "$${ELASTIC_PASSWORD_FILE}")"
+          fi
+          if [ -n "$$pw" ]; then
+            curl -fsS -u "elastic:$$pw" http://127.0.0.1:9200/_cluster/health >/dev/null || exit 1
+          else
+            curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null || exit 1
+          fi
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s

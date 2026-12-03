@@ -1,0 +1,90 @@
+services:
+  apisix-etcd:
+    container_name: paay-${PAAY_ENV:-prod}-apisix-etcd
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    volumes:
+      - apisix_etcd_data:/etcd-data
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    read_only: true
+    cap_drop:
+      - ALL
+    mem_limit: ${ETCD_MEM_LIMIT:-512m}
+    cpus: ${ETCD_CPUS:-0.5}
+    pids_limit: ${ETCD_PIDS_LIMIT:-150}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+  apisix:
+    container_name: paay-${PAAY_ENV:-prod}-apisix
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    entrypoint:
+      - sh
+      - -c
+      - |
+        case "$${APISIX_ADMIN_KEY:-}" in
+          ""|*CHANGE_ME_*)
+            echo "APISIX_ADMIN_KEY must be set to a non-default alphanumeric key in services/apisix/.env.prod" >&2
+            exit 1
+            ;;
+        esac
+        case "$${APISIX_VIEWER_KEY:-}" in
+          ""|*CHANGE_ME_*)
+            echo "APISIX_VIEWER_KEY must be set to a non-default alphanumeric key in services/apisix/.env.prod" >&2
+            exit 1
+            ;;
+        esac
+        exec /docker-entrypoint.sh docker-start
+
+    volumes:
+      - ./conf/config.prod.yaml:/usr/local/apisix/conf/config.yaml:ro
+
+    labels:
+      - "traefik.enable=${APISIX_TRAEFIK_ENABLE:-false}"
+      - "traefik.http.routers.paay-apisix.rule=Host(`${APISIX_HOST:-api.localhost}`)"
+      - "traefik.http.routers.paay-apisix.entrypoints=websecure"
+      - "traefik.http.routers.paay-apisix.tls.certresolver=letsencrypt"
+      - "traefik.http.services.paay-apisix.loadbalancer.server.port=9080"
+      - "traefik.docker.network=${PROXY_NETWORK:-proxy-prod}"
+
+    mem_limit: ${APISIX_MEM_LIMIT:-1g}
+    cpus: ${APISIX_CPUS:-1.0}
+    pids_limit: ${APISIX_PIDS_LIMIT:-200}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy-prod}
+  apisix_internal:
+    name: paay-${PAAY_ENV:-prod}-apisix-internal
+    internal: true
+
+volumes:
+  apisix_etcd_data:
+    name: paay-${PAAY_ENV:-prod}-apisix-etcd-data

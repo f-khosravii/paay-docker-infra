@@ -1,0 +1,28 @@
+services:
+  apisix-etcd:
+    restart: "no"
+
+    tmpfs:
+      - /etcd-data:rw,noexec,nosuid,size=${APISIX_ETCD_TEST_TMPFS_SIZE:-128m}
+
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  apisix:
+    restart: "no"
+
+    ports:
+      - "${APISIX_BIND_IP:-127.0.0.1}:${APISIX_HTTP_PORT:-9480}:9080"
+      - "${APISIX_BIND_IP:-127.0.0.1}:${APISIX_ADMIN_PORT:-9481}:9180"
+      - "${APISIX_BIND_IP:-127.0.0.1}:${APISIX_CONTROL_PORT:-9482}:9092"
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9092/v1/healthcheck >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s

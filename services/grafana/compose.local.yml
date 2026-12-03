@@ -1,0 +1,13 @@
+services:
+  grafana:
+    restart: unless-stopped
+
+    ports:
+      - "${GRAFANA_BIND_IP:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
+
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+volumes:
+  grafana_data:
+    name: paay-${PAAY_ENV:-local}-grafana-data

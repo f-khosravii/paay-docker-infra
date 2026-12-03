@@ -1,0 +1,16 @@
+include:
+  - services/postgres/compose.prod.yml
+  - services/redis/compose.prod.yml
+  - services/mariadb/compose.prod.yml
+  - services/mysql/compose.prod.yml
+  - services/elasticsearch/compose.prod.yml
+  - services/traefik/compose.prod.yml
+  - services/nginx/compose.prod.yml
+  - services/apache/compose.prod.yml
+  - services/mailpit/compose.prod.yml
+  - services/rustfs/compose.prod.yml
+  - services/prometheus/compose.prod.yml
+  - services/node-exporter/compose.prod.yml
+  - services/grafana/compose.prod.yml
+  - services/portainer/compose.prod.yml
+  - services/apisix/compose.prod.yml

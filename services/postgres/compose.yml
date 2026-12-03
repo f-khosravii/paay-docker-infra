@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-17-alpine}
+    container_name: paay-${PAAY_ENV:-local}-postgres
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER:-postgres}\" -d \"$${POSTGRES_DB:-postgres}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - infra
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend}

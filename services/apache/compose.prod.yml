@@ -1,0 +1,44 @@
+services:
+  apache:
+    container_name: paay-${PAAY_ENV:-prod}-apache
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    labels:
+      - "traefik.enable=${APACHE_TRAEFIK_ENABLE:-false}"
+      - "traefik.http.routers.paay-apache.rule=Host(`${APACHE_HOST:-apache.localhost}`)"
+      - "traefik.http.routers.paay-apache.entrypoints=websecure"
+      - "traefik.http.routers.paay-apache.tls.certresolver=letsencrypt"
+      - "traefik.http.services.paay-apache.loadbalancer.server.port=80"
+      - "traefik.docker.network=${PROXY_NETWORK:-proxy-prod}"
+
+    tmpfs:
+      - /usr/local/apache2/logs:rw,noexec,nosuid,size=32m
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    mem_limit: ${APACHE_MEM_LIMIT:-256m}
+    cpus: ${APACHE_CPUS:-0.5}
+    pids_limit: ${APACHE_PIDS_LIMIT:-100}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy-prod}

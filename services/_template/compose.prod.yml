@@ -1,0 +1,34 @@
+services:
+  __SERVICE__:
+    container_name: paay-${PAAY_ENV:-prod}-__SERVICE__
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    # Expose ports only when the service is an edge ingress proxy (e.g., Traefik/Nginx/Apache).
+    # For internal datastores/queues (e.g., MariaDB/RabbitMQ), omit ports in prod.
+    volumes:
+      - __SERVICE___data:/data
+
+    mem_limit: ${__SERVICE_UPPER___MEM_LIMIT:-512m}
+    cpus: ${__SERVICE_UPPER___CPUS:-0.5}
+    pids_limit: ${__SERVICE_UPPER___PIDS_LIMIT:-100}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  __SERVICE___data:
+    name: paay-${PAAY_ENV:-prod}-__SERVICE__-data

@@ -1,0 +1,19 @@
+services:
+  portainer:
+    restart: "no"
+
+    ports:
+      - "${PORTAINER_BIND_IP:-127.0.0.1}:${PORTAINER_PORT:-9411}:9000"
+
+    tmpfs:
+      - /data:rw,noexec,nosuid,size=${PORTAINER_TEST_TMPFS_SIZE:-64m}
+      - /tmp:rw,noexec,nosuid,size=32m
+
+    read_only: true
+
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9000/api/system/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s

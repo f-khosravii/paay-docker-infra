@@ -1,0 +1,82 @@
+services:
+  apisix-etcd:
+    image: quay.io/coreos/etcd:${ETCD_VERSION:-v3.5.34}
+    container_name: paay-${PAAY_ENV:-local}-apisix-etcd
+    profiles:
+      - apisix
+      - all
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd0
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://apisix-etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://apisix-etcd:2380
+      - --initial-cluster=etcd0=http://apisix-etcd:2380
+      - --initial-cluster-token=paay-apisix-etcd
+      - --initial-cluster-state=new
+
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - apisix_internal
+
+  apisix:
+    image: apache/apisix:${APISIX_VERSION:-3.21.0-debian}
+    container_name: paay-${PAAY_ENV:-local}-apisix
+    profiles:
+      - apisix
+      - all
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    depends_on:
+      apisix-etcd:
+        condition: service_healthy
+
+    volumes:
+      - ./conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9092/v1/healthcheck >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - proxy
+      - apisix_internal
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}
+  apisix_internal:
+    name: paay-${PAAY_ENV:-local}-apisix-internal
+    internal: true

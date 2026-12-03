@@ -1,0 +1,48 @@
+services:
+  mariadb:
+    container_name: paay-${PAAY_ENV:-prod}-mariadb
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    entrypoint:
+      - sh
+      - -c
+      - |
+        pw="$${MARIADB_ROOT_PASSWORD:-}"
+        if [ -z "$$pw" ] && [ -n "$${MARIADB_ROOT_PASSWORD_FILE:-}" ] && [ -r "$${MARIADB_ROOT_PASSWORD_FILE}" ]; then
+          pw="$$(cat "$${MARIADB_ROOT_PASSWORD_FILE}")"
+        fi
+        case "$$pw" in
+          ""|*CHANGE_ME_*)
+            echo "MARIADB_ROOT_PASSWORD must be set to a strong password in services/mariadb/.env.prod (or MARIADB_ROOT_PASSWORD_FILE)" >&2
+            exit 1
+            ;;
+        esac
+        exec docker-entrypoint.sh mariadbd
+
+    volumes:
+      - mariadb_data:/var/lib/mysql
+
+    mem_limit: ${MARIADB_MEM_LIMIT:-1g}
+    cpus: ${MARIADB_CPUS:-1.0}
+    pids_limit: ${MARIADB_PIDS_LIMIT:-200}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  mariadb_data:
+    name: paay-${PAAY_ENV:-prod}-mariadb-data

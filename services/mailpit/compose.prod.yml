@@ -1,0 +1,50 @@
+services:
+  mailpit:
+    container_name: paay-${PAAY_ENV:-prod}-mailpit
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    entrypoint:
+      - sh
+      - -c
+      - |
+        case "$${MP_UI_AUTH:-}" in
+          ""|*CHANGE_ME_*)
+            echo "MP_UI_AUTH must be set to a non-default user:password in services/mailpit/.env.prod" >&2
+            exit 1
+            ;;
+        esac
+        exec /mailpit
+
+    volumes:
+      - mailpit_data:/data
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    read_only: true
+    cap_drop:
+      - ALL
+    mem_limit: ${MAILPIT_MEM_LIMIT:-256m}
+    cpus: ${MAILPIT_CPUS:-0.5}
+    pids_limit: ${MAILPIT_PIDS_LIMIT:-100}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  mailpit_data:
+    name: paay-${PAAY_ENV:-prod}-mailpit-data

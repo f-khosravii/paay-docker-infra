@@ -1,0 +1,65 @@
+services:
+  rustfs:
+    container_name: paay-${PAAY_ENV:-prod}-rustfs
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    entrypoint:
+      - sh
+      - -c
+      - |
+        ak="$${RUSTFS_ACCESS_KEY:-}"
+        if [ -z "$$ak" ] && [ -n "$${RUSTFS_ACCESS_KEY_FILE:-}" ] && [ -r "$${RUSTFS_ACCESS_KEY_FILE}" ]; then
+          ak="$$(cat "$${RUSTFS_ACCESS_KEY_FILE}")"
+        fi
+        case "$$ak" in
+          ""|*CHANGE_ME_*)
+            echo "RUSTFS_ACCESS_KEY must be set to a non-default key in services/rustfs/.env.prod (or RUSTFS_ACCESS_KEY_FILE)" >&2
+            exit 1
+            ;;
+        esac
+        sk="$${RUSTFS_SECRET_KEY:-}"
+        if [ -z "$$sk" ] && [ -n "$${RUSTFS_SECRET_KEY_FILE:-}" ] && [ -r "$${RUSTFS_SECRET_KEY_FILE}" ]; then
+          sk="$$(cat "$${RUSTFS_SECRET_KEY_FILE}")"
+        fi
+        case "$$sk" in
+          ""|*CHANGE_ME_*)
+            echo "RUSTFS_SECRET_KEY must be set to a strong secret in services/rustfs/.env.prod (or RUSTFS_SECRET_KEY_FILE)" >&2
+            exit 1
+            ;;
+        esac
+        exec /etc/rustfs/entrypoint.sh rustfs
+
+    volumes:
+      - rustfs_data:/data
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,uid=10001,gid=10001,size=32m
+      - /logs:rw,noexec,nosuid,uid=10001,gid=10001,size=32m
+
+    read_only: true
+    cap_drop:
+      - ALL
+    mem_limit: ${RUSTFS_MEM_LIMIT:-1g}
+    cpus: ${RUSTFS_CPUS:-1.0}
+    pids_limit: ${RUSTFS_PIDS_LIMIT:-200}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  rustfs_data:
+    name: paay-${PAAY_ENV:-prod}-rustfs-data

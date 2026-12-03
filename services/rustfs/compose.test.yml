@@ -1,0 +1,23 @@
+services:
+  rustfs:
+    restart: "no"
+
+    ports:
+      - "${RUSTFS_BIND_IP:-127.0.0.1}:${RUSTFS_API_PORT:-9400}:9000"
+      - "${RUSTFS_BIND_IP:-127.0.0.1}:${RUSTFS_CONSOLE_PORT:-9401}:9001"
+
+    tmpfs:
+      - /data:rw,noexec,nosuid,uid=10001,gid=10001,size=${RUSTFS_TEST_TMPFS_SIZE:-256m}
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          curl -fsS http://127.0.0.1:9000/health/ready >/dev/null || exit 1
+          if [ "$${RUSTFS_CONSOLE_ENABLE:-true}" = "true" ]; then
+            curl -fsS http://127.0.0.1:9001/rustfs/console/health >/dev/null || exit 1
+          fi
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s

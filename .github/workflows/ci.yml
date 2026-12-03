@@ -1,0 +1,37 @@
+name: Infra CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check shell scripts syntax and lint
+        run: |
+          sh -n services/*/init/*.sh services/*/scripts/*.sh
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -s sh services/*/init/*.sh services/*/scripts/*.sh
+          fi
+
+      - name: Validate Grafana dashboard JSON files
+        run: |
+          for f in services/*/dashboards/*.json; do
+            python3 -m json.tool "$f" >/dev/null
+          done
+
+      - name: Verify Compose overlays, overrides, and service parity
+        run: |
+          make verify
+          cp .env.prod.example .env.prod
+          for f in services/*/.env.prod.example; do
+            cp "$f" "${f%.example}"
+          done
+          make verify
+          docker compose -f services/_template/compose.yml -f services/_template/compose.prod.yml config --quiet

@@ -1,212 +1,116 @@
-# زیرساخت (Infrastructure)
+# Paay Docker Infra
 
-راه‌اندازی زیرساخت محلی مبتنی بر Docker برای محیط‌های توسعه.
+مرکز زیرساخت ماژولار و چندمحیطی (`local`، `test`، `prod`) مبتنی بر Docker Compose؛ طراحی‌شده برای اینکه پروژه‌های مختلف بدون تکرار فایل‌های Compose و تنظیمات زیرساخت، از یک مرجع استاندارد و مشترک استفاده کنند.
 
-## سرویس‌ها
+## سرویس‌های موجود
 
-* PostgreSQL 17
-* Redis 8
+### سرویس‌های پایه (اجرای پیش‌فرض با `make up`)
+* **PostgreSQL 17** (`services/postgres`) — ایزوله‌سازی کم‌دسترسی برای هر پروژه + بکاپ و بازیابی فشرده
+* **Redis 8** (`services/redis`) — پایدار (AOF/RDB) در `local`/`prod`، تماماً در حافظه (`tmpfs`) در `test` و `read_only` در `prod`
 
----
-
-# پیش‌نیازها
-
-* Docker
-* Docker Compose
-* GNU Make
-
----
-
-# ساختار پروژه
-
-```txt
-.
-├── .env
-├── .env.example
-├── Makefile
-│
-├── postgres/
-│   ├── docker-compose.yml
-│   ├── .env
-│   ├── .env.example
-│   └── data/
-│
-└── redis/
-    ├── docker-compose.yml
-    ├── redis.conf
-    ├── .env
-    ├── .env.example
-    └── data/
-```
+### سرویس‌های اختیاری (فعال‌سازی با `make <service>-up` یا `PROFILES=...`)
+* **Traefik v3** (`services/traefik`) — روتر ورودی اصلی روی شبکه `proxy*` همراه با Let's Encrypt در `prod`
+* **Nginx 1.27** (`services/nginx`) — وب‌سرور / Reverse Proxy روی شبکه `proxy*` (پشت Traefik در `prod`)
+* **Apache httpd 2.4** (`services/apache`) — وب‌سرور / Reverse Proxy روی شبکه `proxy*` (پشت Traefik در `prod`)
+* **MariaDB 11.4** (`services/mariadb`) — ایزوله‌سازی کم‌دسترسی هر پروژه با `MARIADB_APP_USERS`
+* **MySQL 8.4** (`services/mysql`) — ایزوله‌سازی کم‌دسترسی هر پروژه با `MYSQL_APP_USERS`
+* **Elasticsearch 9.5** (`services/elasticsearch`) — موتور جست‌وجوی تک‌نود (با امنیت فعال در `prod`)
+* **Mailpit 1.34** (`services/mailpit`) — سرور SMTP تست + رابط وب برای مشاهده ایمیل‌های محیط توسعه و تست
+* **RustFS 1.0** (`services/rustfs`) — ذخیره‌سازی شی‌ء سازگار با S3 (جایگزین مدرن MinIO با لایسنس Apache 2.0)
+* **Prometheus 3.13 LTS** (`services/prometheus`) — جمع‌آوری متریک‌ها و پایگاه‌داده سری‌زمانی (همراه با پروفایل گروهی `monitoring`)
+* **Node Exporter 1.13** (`services/node-exporter`) — استخراج متریک‌های CPU/RAM/Disk/شبکه هاست (همراه با پروفایل گروهی `monitoring`)
+* **Grafana 13.3** (`services/grafana`) — داشبورد مانیتورینگ با اتصال خودکار به Prometheus (پروفایل گروهی `monitoring` + برچسب اختیاری Traefik در `prod`)
+* **Portainer CE 2.45 LTS** (`services/portainer`) — رابط وب مدیریت داکر روی شبکه `proxy*` (پشت Traefik در `prod`)
+* **Apache APISIX 3.21 + etcd 3.5** (`services/apisix`) — API Gateway روی شبکه `proxy*` با شبکه داخلی ایزوله برای `etcd`
+* **الگوی سرویس جدید** (`services/_template`) — قالب استاندارد برای افزودن سرویس‌های آینده
 
 ---
 
-# راه‌اندازی
+## معماری شبکه و پورت‌ها
 
-## ۱. کپی فایل‌های محیطی
+دو شبکه مجزا برای جداسازی لایه وب از دیتابیس‌ها:
+* **شبکه دیتاستور (`DOCKER_NETWORK`):** `backend` (`local`)، `backend-test` (`test`)، `backend-prod` (`prod`)
+* **شبکه Edge/وب (`PROXY_NETWORK`):** `proxy` (`local`)، `proxy-test` (`test`)، `proxy-prod` (`prod`)
 
+کانتینر هر اپلیکیشن برای دریافت ترافیک وب به `proxy*` و برای اتصال به دیتابیس/Redis/Elasticsearch/Mailpit/RustFS به `backend*` وصل می‌شود؛ سرویس‌های Edge هرگز به شبکه دیتابیس (`backend-prod`) دسترسی ندارند.
+
+| سرویس | پروفایل | شبکه | پورت `local` | پورت `test` (`tmpfs`) | پورت `prod` |
+|---|---|---|---|---|---|
+| `postgres` | *(پایه)* | `backend*` | `127.0.0.1:5432` | `127.0.0.1:5433` | هیچ |
+| `redis` | *(پایه)* | `backend*` | `127.0.0.1:6379` | `127.0.0.1:6380` | هیچ |
+| `mariadb` | `mariadb` | `backend*` | `127.0.0.1:3306` | `127.0.0.1:3307` | هیچ |
+| `mysql` | `mysql` | `backend*` | `127.0.0.1:3308` | `127.0.0.1:3309` | هیچ |
+| `elasticsearch` | `elasticsearch` | `backend*` | `127.0.0.1:9200` | `127.0.0.1:9201` | هیچ |
+| `mailpit` | `mailpit` | `backend*` | `127.0.0.1:1025`، `8025` | `127.0.0.1:2526`، `8026` | هیچ |
+| `rustfs` | `rustfs` | `backend*` | `127.0.0.1:9000`، `9001` | `127.0.0.1:9400`، `9401` | هیچ |
+| `prometheus` | `prometheus`، `monitoring` | `backend*` | `127.0.0.1:9090` | `127.0.0.1:9490` | هیچ |
+| `node-exporter` | `node-exporter`، `monitoring` | `backend*` | `127.0.0.1:9100` | `127.0.0.1:9491` | هیچ |
+| `grafana` | `grafana`، `monitoring` | `backend*` + `proxy*` | `127.0.0.1:3000` | `127.0.0.1:3001` | هیچ *(Traefik اختیاری)* |
+| `traefik` | `traefik` | `proxy*` | `80`، `443`، `127.0.0.1:8080` | `127.0.0.1:8088`، `8089` | `80`، `443` |
+| `nginx` | `nginx` | `proxy*` | `127.0.0.1:8081` | `127.0.0.1:8083` | هیچ *(پشت Traefik)* |
+| `apache` | `apache` | `proxy*` | `127.0.0.1:8082` | `127.0.0.1:8084` | هیچ *(پشت Traefik)* |
+| `portainer` | `portainer` | `proxy*` | `127.0.0.1:9410` | `127.0.0.1:9411` | هیچ *(پشت Traefik)* |
+| `apisix` | `apisix` | `proxy*` + داخلی | `127.0.0.1:9080`، `9443`، `9180`، `9091`، `9092` | `127.0.0.1:9480`، `9481`، `9482` | هیچ *(پشت Traefik)* |
+
+---
+
+## شروع سریع
+
+### محیط توسعه (`local`)
 ```bash
-cp .env.example .env
-cp postgres/.env.example postgres/.env
-cp redis/.env.example redis/.env
-```
-
-## ۲. پر کردن مقادیر
-
-**`.env`** (root — تنظیمات مشترک):
-```env
-DOCKER_NETWORK=backend
-```
-
-**`postgres/.env`**:
-```env
-POSTGRES_PORT=5432
-POSTGRES_DB=
-POSTGRES_USER=
-POSTGRES_PASSWORD=
-DOCKER_NETWORK=backend
-```
-
-**`redis/.env`**:
-```env
-REDIS_PORT=6379
-REDIS_PASSWORD=
-DOCKER_NETWORK=backend
-```
-
-## ۳. راه‌اندازی همه سرویس‌ها
-
-```bash
+# سرویس‌های پایه (postgres + redis)
 make init
+
+# یا با سرویس‌های انتخابی:
+make init PROFILES=traefik,mariadb
+make mariadb-up
+make elasticsearch-up
+
+# یا همه سرویس‌ها با هم:
+make init PROFILES=all
+```
+> در صورت اجرای مستقیم `docker compose up -d` بدون `Make`، ابتدا فایل‌های `.env.local` را بسازید (`make setup` یا کپی از `.env.local.example`) و از وجود شبکه‌های `backend` و `proxy` مطمئن شوید.
+
+### محیط تست (`test` — تماماً ایزوله و روی RAM)
+```bash
+make init ENV=test
+make mariadb-up ENV=test
+make nginx-up ENV=test
 ```
 
-این دستور Docker network را می‌سازد و همه سرویس‌ها را بالا می‌آورد.
+### محیط پروداکشن (`prod`)
+۱. ساخت فایل‌های محیطی (`make setup ENV=prod`) یا ایجاد `.env.prod` فقط برای سرویس‌هایی که قصد اجرای آن‌ها را دارید (دستور `make up ENV=prod PROFILES=...` برای سرویس‌های غیرفعال نیاز به `.env.prod` ندارد):
+```bash
+make setup ENV=prod
+```
+۲. تمام مقادیر `CHANGE_ME_*` را در `services/*/.env.prod` سرویس‌های فعال تغییر دهید (یا فایل‌های سکرت را از طریق `*_PASSWORD_FILE`، `GF_SECURITY_ADMIN_PASSWORD__FILE` یا `RUSTFS_*_FILE` متصل کنید).
+۳. اعتبارسنجی نهایی و اجرای فقط سرویس‌های مورد نیاز سرور:
+```bash
+make verify
+make up ENV=prod PROFILES=traefik,mariadb
+```
+> **ظرفیت‌سنجی روی سرورهای با رم محدود (مثلاً VPS ~2 GiB RAM):** در محیط `prod` روی سرورهای کوچک از اجرای `PROFILES=all` خودداری کنید؛ فقط پروفایل‌های لازم را فعال کرده و مقادیر `*_MEM_LIMIT` (و در صورت نیاز `ES_JAVA_OPTS`) را متناسب با رم واقعی در `services/*/.env.prod` تنظیم کنید.
+> **استاندارد نام‌گذاری Compose:** فایل‌های ریشه با ساختار `compose.yml`، `compose.override.yml` (ارجاع به `compose.local.yml`)، `compose.test.yml` و `compose.prod.yml` یکپارچه شده‌اند.
 
 ---
 
-# دستورات موجود
+## ایزوله‌سازی دیتابیس و بکاپ
 
-## همه سرویس‌ها
-
-| دستور | توضیح |
-|-------|-------|
-| `make init` | ساخت network و راه‌اندازی همه سرویس‌ها |
-| `make up` | راه‌اندازی همه سرویس‌ها |
-| `make down` | توقف همه سرویس‌ها |
-| `make restart` | راه‌اندازی مجدد همه سرویس‌ها |
-| `make logs` | مشاهده لاگ همه سرویس‌ها |
-| `make ps` | نمایش کانتینرهای در حال اجرا |
-| `make clean` | توقف همه سرویس‌ها و حذف volume‌ها |
-
-## PostgreSQL
-
-| دستور | توضیح |
-|-------|-------|
-| `make postgres-up` | راه‌اندازی PostgreSQL |
-| `make postgres-down` | توقف PostgreSQL |
-| `make postgres-restart` | راه‌اندازی مجدد PostgreSQL |
-| `make postgres-logs` | مشاهده لاگ PostgreSQL |
-| `make postgres-exec` | ورود به psql داخل کانتینر |
-| `make postgres-clean` | توقف و حذف volume های PostgreSQL |
-
-## Redis
-
-| دستور | توضیح |
-|-------|-------|
-| `make redis-up` | راه‌اندازی Redis |
-| `make redis-down` | توقف Redis |
-| `make redis-restart` | راه‌اندازی مجدد Redis |
-| `make redis-logs` | مشاهده لاگ Redis |
-| `make redis-exec` | ورود به redis-cli داخل کانتینر |
-| `make redis-clean` | توقف و حذف volume های Redis |
-
-## Network
-
-| دستور | توضیح |
-|-------|-------|
-| `make network` | ساخت Docker network |
-
----
-
-# اجرای سرویس‌ها به صورت مجزا
-
-هر سرویس کاملاً مستقل است و می‌تواند به تنهایی اجرا شود. فقط باید network از قبل ساخته شده باشد:
+* **PostgreSQL:** `POSTGRES_APP_USERS=db:user:pass,...` یا `make postgres-create-app ENV=prod DB=app USER=app_user PASS=strong_pass`
+* **MariaDB:** `MARIADB_APP_USERS=db:user:pass,...` یا `make mariadb-create-app ENV=prod DB=app USER=app_user PASS=strong_pass`
+* **MySQL:** `MYSQL_APP_USERS=db:user:pass,...` یا `make mysql-create-app ENV=prod DB=app USER=app_user PASS=strong_pass`
 
 ```bash
-# ساخت network
-make network
+# بکاپ و بازیابی فشرده PostgreSQL (برای پاک‌سازی خودکار بکاپ‌های قدیمی BACKUP_KEEP_DAYS=30 را تنظیم کنید)
+make postgres-backup ENV=prod
+make postgres-backup ENV=prod DB=paliz_prod
+make postgres-restore ENV=prod BACKUP=backups/file.sql.gz [DB=paliz_prod] [OWNER=paliz_user] CONFIRM_RESTORE=yes
 
-# راه‌اندازی فقط PostgreSQL
-cd postgres && docker compose up -d
-
-# راه‌اندازی فقط Redis
-cd redis && docker compose up -d
+# بکاپ و بازیابی فشرده MariaDB و MySQL
+make mariadb-backup ENV=prod [DB=app_prod]
+make mariadb-restore ENV=prod BACKUP=backups/file.sql.gz [DB=app_prod] CONFIRM_RESTORE=yes
+make mysql-backup ENV=prod [DB=app_prod]
+make mysql-restore ENV=prod BACKUP=backups/file.sql.gz [DB=app_prod] CONFIRM_RESTORE=yes
 ```
 
-> نام network از متغیر `DOCKER_NETWORK` در فایل `.env` هر سرویس خوانده می‌شود.
-
----
-
-# PostgreSQL
-
-پورت پیش‌فرض: `5432`
-
-تنظیمات (`postgres/.env`):
-
-```env
-POSTGRES_PORT=5432
-POSTGRES_DB=
-POSTGRES_USER=
-POSTGRES_PASSWORD=
-DOCKER_NETWORK=backend
-```
-
----
-
-# Redis
-
-پورت پیش‌فرض: `6379`
-
-تنظیمات (`redis/.env`):
-
-```env
-REDIS_PORT=6379
-REDIS_PASSWORD=
-DOCKER_NETWORK=backend
-```
-
----
-
-# Health Check
-
-هر دو سرویس دارای Docker health check هستند. برای مشاهده وضعیت:
-
-```bash
-make ps
-```
-
----
-
-# پاک‌سازی
-
-> ⚠️ این دستورات کانتینرها **و داده‌های دیتابیس** را حذف می‌کنند.
-
-```bash
-# حذف همه چیز
-make clean
-
-# حذف فقط داده‌های PostgreSQL
-make postgres-clean
-
-# حذف فقط داده‌های Redis
-make redis-clean
-```
-
----
-
-# نکات مهم
-
-* فایل‌های `.env` را commit نکنید.
-* پوشه‌های `data/` را commit نکنید.
-* قبل از اجرا، تمام فایل‌های `.env.example` را کپی کنید.
-* نام Docker network از طریق متغیر `DOCKER_NETWORK` در فایل‌های `.env` تنظیم می‌شود.
+> **محافظت در پروداکشن:** اجرای `make clean ENV=prod` و `make <service>-clean ENV=prod` بدون تایید صریح `CONFIRM_DESTROY=yes` مسدود است.

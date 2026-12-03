@@ -1,0 +1,17 @@
+services:
+  mailpit:
+    restart: "no"
+
+    ports:
+      - "${MAILPIT_BIND_IP:-127.0.0.1}:${MAILPIT_SMTP_PORT:-2526}:1025"
+      - "${MAILPIT_BIND_IP:-127.0.0.1}:${MAILPIT_UI_PORT:-8026}:8025"
+
+    tmpfs:
+      - /data:rw,noexec,nosuid,size=${MAILPIT_TEST_TMPFS_SIZE:-128m}
+
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s

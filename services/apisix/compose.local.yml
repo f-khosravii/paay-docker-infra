@@ -1,0 +1,20 @@
+services:
+  apisix-etcd:
+    restart: unless-stopped
+
+    volumes:
+      - apisix_etcd_data:/etcd-data
+
+  apisix:
+    restart: unless-stopped
+
+    ports:
+      - "${APISIX_BIND_IP:-127.0.0.1}:${APISIX_HTTP_PORT:-9080}:9080"
+      - "${APISIX_BIND_IP:-127.0.0.1}:${APISIX_HTTPS_PORT:-9443}:9443"
+      - "${APISIX_BIND_IP:-127.0.0.1}:${APISIX_ADMIN_PORT:-9180}:9180"
+      - "${APISIX_BIND_IP:-127.0.0.1}:${APISIX_METRICS_PORT:-9091}:9091"
+      - "${APISIX_BIND_IP:-127.0.0.1}:${APISIX_CONTROL_PORT:-9092}:9092"
+
+volumes:
+  apisix_etcd_data:
+    name: paay-${PAAY_ENV:-local}-apisix-etcd-data

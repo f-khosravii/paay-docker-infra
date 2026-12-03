@@ -1,0 +1,56 @@
+services:
+  redis:
+    container_name: paay-${PAAY_ENV:-prod}-redis
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    command:
+      - sh
+      - -c
+      - |
+        pw="$${REDIS_PASSWORD:-}"
+        if [ -z "$$pw" ] && [ -n "$${REDIS_PASSWORD_FILE:-}" ] && [ -r "$${REDIS_PASSWORD_FILE}" ]; then
+          pw="$$(cat "$${REDIS_PASSWORD_FILE}")"
+        fi
+        case "$$pw" in
+          ""|*CHANGE_ME_*)
+            echo "REDIS_PASSWORD must be set to a strong password in services/redis/.env.prod (or REDIS_PASSWORD_FILE)" >&2
+            exit 1
+            ;;
+        esac
+        umask 077
+        pw=$$(printf '%s' "$$pw" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        printf 'include /usr/local/etc/redis/redis.conf\nrequirepass "%s"\nmaxmemory %s\nmaxmemory-policy %s\n' \
+          "$$pw" "$${REDIS_MAXMEMORY:-256mb}" "$${REDIS_MAXMEMORY_POLICY:-noeviction}" > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+
+    volumes:
+      - redis_data:/data
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    read_only: true
+    mem_limit: ${REDIS_MEM_LIMIT:-512m}
+    cpus: ${REDIS_CPUS:-0.5}
+    pids_limit: ${REDIS_PIDS_LIMIT:-100}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  redis_data:
+    name: paay-${PAAY_ENV:-prod}-redis-data

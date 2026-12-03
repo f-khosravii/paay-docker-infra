@@ -1,0 +1,48 @@
+services:
+  portainer:
+    container_name: paay-${PAAY_ENV:-prod}-portainer
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    labels:
+      - "traefik.enable=${PORTAINER_TRAEFIK_ENABLE:-false}"
+      - "traefik.http.routers.paay-portainer.rule=Host(`${PORTAINER_HOST:-portainer.localhost}`)"
+      - "traefik.http.routers.paay-portainer.entrypoints=websecure"
+      - "traefik.http.routers.paay-portainer.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.paay-portainer.middlewares=paay-portainer-allowlist"
+      - "traefik.http.middlewares.paay-portainer-allowlist.ipallowlist.sourcerange=${PORTAINER_ALLOWED_IPS:-127.0.0.1/32}"
+      - "traefik.http.services.paay-portainer.loadbalancer.server.port=9000"
+      - "traefik.docker.network=${PROXY_NETWORK:-proxy-prod}"
+
+    volumes:
+      - portainer_data:/data
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+
+    read_only: true
+    cap_drop:
+      - ALL
+    mem_limit: ${PORTAINER_MEM_LIMIT:-256m}
+    cpus: ${PORTAINER_CPUS:-0.5}
+    pids_limit: ${PORTAINER_PIDS_LIMIT:-100}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy-prod}
+
+volumes:
+  portainer_data:
+    name: paay-${PAAY_ENV:-prod}-portainer-data

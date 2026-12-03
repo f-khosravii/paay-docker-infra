@@ -1,0 +1,59 @@
+services:
+  redis:
+    image: redis:${REDIS_VERSION:-8.2.9-alpine}
+    container_name: paay-${PAAY_ENV:-local}-redis
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        printf 'include /usr/local/etc/redis/redis.conf\n' > /tmp/redis.conf
+        pw="$${REDIS_PASSWORD:-}"
+        if [ -z "$$pw" ] && [ -n "$${REDIS_PASSWORD_FILE:-}" ] && [ -r "$${REDIS_PASSWORD_FILE}" ]; then
+          pw="$$(cat "$${REDIS_PASSWORD_FILE}")"
+        fi
+        if [ -n "$$pw" ]; then
+          pw=$$(printf '%s' "$$pw" | sed 's/\\/\\\\/g; s/"/\\"/g')
+          printf 'requirepass "%s"\n' "$$pw" >> /tmp/redis.conf
+        fi
+        exec redis-server /tmp/redis.conf
+
+    volumes:
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          pw="$${REDIS_PASSWORD:-}"
+          if [ -z "$$pw" ] && [ -n "$${REDIS_PASSWORD_FILE:-}" ] && [ -r "$${REDIS_PASSWORD_FILE}" ]; then
+            pw="$$(cat "$${REDIS_PASSWORD_FILE}")"
+          fi
+          if [ -n "$$pw" ]; then
+            REDISCLI_AUTH="$$pw" redis-cli ping | grep -q PONG
+          else
+            redis-cli ping | grep -q PONG
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - infra
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend}

@@ -1,0 +1,13 @@
+services:
+  __SERVICE__:
+    restart: unless-stopped
+
+    ports:
+      - "${__SERVICE_UPPER___BIND_IP:-127.0.0.1}:${__SERVICE_UPPER___PORT:-8080}:8080"
+
+    volumes:
+      - __SERVICE___data:/data
+
+volumes:
+  __SERVICE___data:
+    name: paay-${PAAY_ENV:-local}-__SERVICE__-data

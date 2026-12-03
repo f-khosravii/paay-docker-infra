@@ -1,0 +1,16 @@
+services:
+  prometheus:
+    restart: "no"
+
+    ports:
+      - "${PROMETHEUS_BIND_IP:-127.0.0.1}:${PROMETHEUS_PORT:-9490}:9090"
+
+    tmpfs:
+      - /prometheus:rw,noexec,nosuid,uid=65534,gid=65534,size=${PROMETHEUS_TEST_TMPFS_SIZE:-128m}
+
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s

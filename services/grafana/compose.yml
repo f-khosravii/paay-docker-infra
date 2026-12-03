@@ -1,0 +1,41 @@
+services:
+  grafana:
+    image: grafana/grafana:${GRAFANA_VERSION:-13.3.2}
+    container_name: paay-${PAAY_ENV:-local}-grafana
+    profiles:
+      - grafana
+      - monitoring
+      - all
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    volumes:
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/etc/grafana/dashboards:ro
+
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - infra
+      - proxy
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend}
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

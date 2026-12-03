@@ -1,0 +1,71 @@
+services:
+  traefik:
+    container_name: paay-${PAAY_ENV:-prod}-traefik
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    entrypoint:
+      - sh
+      - -c
+      - |
+        case "$${TRAEFIK_ACME_EMAIL:-}" in
+          ""|*CHANGE_ME_*|*@example.com|*@example.org|*@example.net)
+            echo "TRAEFIK_ACME_EMAIL must be set to a real email address in services/traefik/.env.prod" >&2
+            exit 1
+            ;;
+        esac
+        exec /entrypoint.sh "$$@"
+      - --
+
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=${PROXY_NETWORK:-proxy-prod}
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entryPoint.to=websecure
+      - --entrypoints.web.http.redirections.entryPoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.email=${TRAEFIK_ACME_EMAIL:-}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --ping=true
+      - --log.level=${TRAEFIK_LOG_LEVEL:-WARN}
+
+    ports:
+      - "80:80"
+      - "443:443"
+
+    volumes:
+      - traefik_certs:/letsencrypt
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    mem_limit: ${TRAEFIK_MEM_LIMIT:-256m}
+    cpus: ${TRAEFIK_CPUS:-0.5}
+    pids_limit: ${TRAEFIK_PIDS_LIMIT:-100}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy-prod}
+
+volumes:
+  traefik_certs:
+    name: paay-${PAAY_ENV:-prod}-traefik-certs

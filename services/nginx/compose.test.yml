@@ -1,0 +1,13 @@
+services:
+  nginx:
+    restart: "no"
+
+    ports:
+      - "${NGINX_BIND_IP:-127.0.0.1}:${NGINX_PORT:-8083}:80"
+
+    tmpfs:
+      - /var/cache/nginx:rw,noexec,nosuid,size=32m
+      - /var/run:rw,noexec,nosuid,size=8m
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    read_only: true

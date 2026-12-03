@@ -1,212 +1,125 @@
-# Infrastructure
+# Paay Docker Infra
 
-Docker-based local infrastructure setup for development environments.
+Modular, multi-environment (`local`, `test`, `prod`) Docker infrastructure hub for the ecosystem. Designed so application repositories share centralized datastores, search, and edge proxies without duplicating infrastructure Compose setups per project.
 
-## Services
+## Included Services
 
-* PostgreSQL 17
-* Redis 8
+### Core (Started by `make up`)
+* **PostgreSQL 17** (`services/postgres`) — least-privilege per-app isolation + gzipped backup/restore
+* **Redis 8** (`services/redis`) — persistent AOF/RDB in local/prod, in-memory `tmpfs` in test, `read_only` in prod
+
+### Optional Profiles (Activated via `make <service>-up` or `PROFILES=...`)
+* **Traefik v3** (`services/traefik`) — edge ingress router (`proxy*` network, ACME Let's Encrypt in prod)
+* **Nginx 1.27** (`services/nginx`) — reverse proxy / static server (`proxy*` network, behind Traefik in prod)
+* **Apache httpd 2.4** (`services/apache`) — reverse proxy / static server (`proxy*` network, behind Traefik in prod)
+* **MariaDB 11.4** (`services/mariadb`) — least-privilege per-app isolation (`MARIADB_APP_USERS`)
+* **MySQL 8.4** (`services/mysql`) — least-privilege per-app isolation (`MYSQL_APP_USERS`)
+* **Elasticsearch 9.5** (`services/elasticsearch`) — single-node search engine (`xpack.security` enabled in prod)
+* **Mailpit 1.34** (`services/mailpit`) — local/test SMTP sink + Web UI for capturing app emails
+* **RustFS 1.0** (`services/rustfs`) — Apache 2.0 S3-compatible object storage (drop-in MinIO replacement)
+* **Prometheus 3.13 LTS** (`services/prometheus`) — metrics scraper & TSDB (shares `monitoring` group profile)
+* **Node Exporter 1.13** (`services/node-exporter`) — host CPU/RAM/Disk/network metrics exporter (shares `monitoring` group profile)
+* **Grafana 13.3** (`services/grafana`) — dashboards UI with auto-provisioned Prometheus datasource (shares `monitoring` group profile; optional Traefik in prod)
+* **Portainer CE 2.45 LTS** (`services/portainer`) — Docker management web UI (`proxy*` network, behind Traefik in prod)
+* **Apache APISIX 3.21 + etcd 3.5** (`services/apisix`) — API gateway on `proxy*` with isolated internal `etcd` network
+* **Service Blueprint** (`services/_template`) — starter template for future modules
 
 ---
 
-# Requirements
+## Requirements
 
 * Docker
-* Docker Compose
-* GNU Make
+* Docker Compose `v2.20+` (for root `include` support)
+* GNU Make (recommended — direct `docker compose` commands also work)
 
 ---
 
-# Project Structure
+## Network & Port Architecture
 
-```txt
-.
-├── .env
-├── .env.example
-├── Makefile
-│
-├── postgres/
-│   ├── docker-compose.yml
-│   ├── .env
-│   ├── .env.example
-│   └── data/
-│
-└── redis/
-    ├── docker-compose.yml
-    ├── redis.conf
-    ├── .env
-    ├── .env.example
-    └── data/
-```
+Two separate external networks enforce defense-in-depth:
+* **Datastore network (`DOCKER_NETWORK`):** `backend` (`local`), `backend-test` (`test`), `backend-prod` (`prod`)
+* **Edge/Web network (`PROXY_NETWORK`):** `proxy` (`local`), `proxy-test` (`test`), `proxy-prod` (`prod`)
+
+Web app containers join `proxy*` for HTTP traffic from Traefik/Nginx/Apache/APISIX and `backend*` for DB/Redis/Elasticsearch/Mailpit/RustFS access. Edge proxies never join `backend-prod`.
+
+| Service | Profile | Network | `local` Ports | `test` Ports (`tmpfs`) | `prod` Ports |
+|---|---|---|---|---|---|
+| `postgres` | *(core)* | `backend*` | `127.0.0.1:5432` | `127.0.0.1:5433` | None |
+| `redis` | *(core)* | `backend*` | `127.0.0.1:6379` | `127.0.0.1:6380` | None |
+| `mariadb` | `mariadb` | `backend*` | `127.0.0.1:3306` | `127.0.0.1:3307` | None |
+| `mysql` | `mysql` | `backend*` | `127.0.0.1:3308` | `127.0.0.1:3309` | None |
+| `elasticsearch` | `elasticsearch` | `backend*` | `127.0.0.1:9200` | `127.0.0.1:9201` | None |
+| `mailpit` | `mailpit` | `backend*` | `127.0.0.1:1025`, `8025` | `127.0.0.1:2526`, `8026` | None |
+| `rustfs` | `rustfs` | `backend*` | `127.0.0.1:9000`, `9001` | `127.0.0.1:9400`, `9401` | None |
+| `prometheus` | `prometheus`, `monitoring` | `backend*` | `127.0.0.1:9090` | `127.0.0.1:9490` | None |
+| `node-exporter` | `node-exporter`, `monitoring` | `backend*` | `127.0.0.1:9100` | `127.0.0.1:9491` | None |
+| `grafana` | `grafana`, `monitoring` | `backend*` + `proxy*` | `127.0.0.1:3000` | `127.0.0.1:3001` | None *(optional Traefik)* |
+| `traefik` | `traefik` | `proxy*` | `80`, `443`, `127.0.0.1:8080` | `127.0.0.1:8088`, `8089` | `80`, `443` |
+| `nginx` | `nginx` | `proxy*` | `127.0.0.1:8081` | `127.0.0.1:8083` | None *(via Traefik)* |
+| `apache` | `apache` | `proxy*` | `127.0.0.1:8082` | `127.0.0.1:8084` | None *(via Traefik)* |
+| `portainer` | `portainer` | `proxy*` | `127.0.0.1:9410` | `127.0.0.1:9411` | None *(via Traefik)* |
+| `apisix` | `apisix` | `proxy*` + internal | `127.0.0.1:9080`, `9443`, `9180`, `9091`, `9092` | `127.0.0.1:9480`, `9481`, `9482` | None *(via Traefik)* |
 
 ---
 
-# Setup
+## Quick Start
 
-## 1. Copy environment files
-
+### Local Development
 ```bash
-cp .env.example .env
-cp postgres/.env.example postgres/.env
-cp redis/.env.example redis/.env
-```
-
-## 2. Fill in the values
-
-**`.env`** (root — shared config):
-```env
-DOCKER_NETWORK=backend
-```
-
-**`postgres/.env`**:
-```env
-POSTGRES_PORT=5432
-POSTGRES_DB=
-POSTGRES_USER=
-POSTGRES_PASSWORD=
-DOCKER_NETWORK=backend
-```
-
-**`redis/.env`**:
-```env
-REDIS_PORT=6379
-REDIS_PASSWORD=
-DOCKER_NETWORK=backend
-```
-
-## 3. Start all services
-
-```bash
+# Core services (postgres + redis)
 make init
+
+# Or include specific optional services:
+make init PROFILES=traefik,mariadb
+make mariadb-up
+make elasticsearch-up
+
+# Or everything at once:
+make init PROFILES=all
+```
+> If running `docker compose up -d` directly without Make, create the `.env.local` files first (`make setup` or copy `.env.local.example`) and ensure the `backend` and `proxy` Docker networks exist.
+
+### Ephemeral Test Suite (`ENV=test`)
+Runs on isolated ports, isolated networks (`backend-test` / `proxy-test`), and RAM-only `tmpfs`:
+```bash
+make init ENV=test
+make mariadb-up ENV=test
+make nginx-up ENV=test
 ```
 
-This creates the Docker network and starts all services.
+### Production (`ENV=prod`)
+1. Generate env files (`make setup ENV=prod`), or create `.env.prod` only for the services you plan to run (root `make up ENV=prod PROFILES=...` does not require `.env.prod` for unused services):
+```bash
+make setup ENV=prod
+```
+2. Replace every `CHANGE_ME_*` placeholder in active `services/*/.env.prod` files (or mount secrets via `*_PASSWORD_FILE`, `GF_SECURITY_ADMIN_PASSWORD__FILE`, or `RUSTFS_*_FILE`).
+3. Verify all configs and start only the services needed by your host:
+```bash
+make verify
+make up ENV=prod PROFILES=traefik,mariadb
+```
+> **Single-Node Capacity Sizing (e.g., ~2 GiB RAM VPS):** Do **not** run `PROFILES=all` in production on constrained hosts. Enable only required profiles (`traefik`, selected datastore, optional lightweight monitoring) and tune `*_MEM_LIMIT` (and `ES_JAVA_OPTS` if enabling Elasticsearch) in `services/*/.env.prod` to match available RAM.
+> **Standard Compose Files:** Root orchestration uses Compose Spec naming (`compose.yml`, `compose.override.yml` -> `compose.local.yml`, `compose.test.yml`, `compose.prod.yml`).
 
 ---
 
-# Available Commands
+## Least-Privilege Database Isolation & Backups
 
-## All services
-
-| Command | Description |
-|---------|-------------|
-| `make init` | Create network and start all services |
-| `make up` | Start all services |
-| `make down` | Stop all services |
-| `make restart` | Restart all services |
-| `make logs` | Follow logs for all services |
-| `make ps` | Show running containers |
-| `make clean` | Stop all services and remove volumes |
-
-## PostgreSQL
-
-| Command | Description |
-|---------|-------------|
-| `make postgres-up` | Start PostgreSQL |
-| `make postgres-down` | Stop PostgreSQL |
-| `make postgres-restart` | Restart PostgreSQL |
-| `make postgres-logs` | Follow PostgreSQL logs |
-| `make postgres-exec` | Open psql shell inside container |
-| `make postgres-clean` | Stop and remove PostgreSQL volumes |
-
-## Redis
-
-| Command | Description |
-|---------|-------------|
-| `make redis-up` | Start Redis |
-| `make redis-down` | Stop Redis |
-| `make redis-restart` | Restart Redis |
-| `make redis-logs` | Follow Redis logs |
-| `make redis-exec` | Open redis-cli inside container |
-| `make redis-clean` | Stop and remove Redis volumes |
-
-## Network
-
-| Command | Description |
-|---------|-------------|
-| `make network` | Create Docker network |
-
----
-
-# Running Services Individually
-
-Each service is fully independent and can be run on its own. The Docker network must exist beforehand:
+* **PostgreSQL:** `POSTGRES_APP_USERS=db:user:pass,...` or `make postgres-create-app ENV=prod DB=app USER=app_user PASS=strong_pass`
+* **MariaDB:** `MARIADB_APP_USERS=db:user:pass,...` or `make mariadb-create-app ENV=prod DB=app USER=app_user PASS=strong_pass`
+* **MySQL:** `MYSQL_APP_USERS=db:user:pass,...` or `make mysql-create-app ENV=prod DB=app USER=app_user PASS=strong_pass`
 
 ```bash
-# Create the network
-make network
+# PostgreSQL gzipped backup & restore (set BACKUP_KEEP_DAYS=30 for retention pruning)
+make postgres-backup ENV=prod
+make postgres-backup ENV=prod DB=paliz_prod
+make postgres-restore ENV=prod BACKUP=backups/file.sql.gz [DB=paliz_prod] [OWNER=paliz_user] CONFIRM_RESTORE=yes
 
-# Start only PostgreSQL
-cd postgres && docker compose up -d
-
-# Start only Redis
-cd redis && docker compose up -d
+# MariaDB / MySQL gzipped backup & restore
+make mariadb-backup ENV=prod [DB=app_prod]
+make mariadb-restore ENV=prod BACKUP=backups/file.sql.gz [DB=app_prod] CONFIRM_RESTORE=yes
+make mysql-backup ENV=prod [DB=app_prod]
+make mysql-restore ENV=prod BACKUP=backups/file.sql.gz [DB=app_prod] CONFIRM_RESTORE=yes
 ```
 
-> The network name is read from `DOCKER_NETWORK` in each service's `.env` file.
-
----
-
-# PostgreSQL
-
-Default port: `5432`
-
-Configuration (`postgres/.env`):
-
-```env
-POSTGRES_PORT=5432
-POSTGRES_DB=
-POSTGRES_USER=
-POSTGRES_PASSWORD=
-DOCKER_NETWORK=backend
-```
-
----
-
-# Redis
-
-Default port: `6379`
-
-Configuration (`redis/.env`):
-
-```env
-REDIS_PORT=6379
-REDIS_PASSWORD=
-DOCKER_NETWORK=backend
-```
-
----
-
-# Health Checks
-
-Both services include Docker health checks. Check their status with:
-
-```bash
-make ps
-```
-
----
-
-# Cleanup
-
-> ⚠️ This command removes all containers **and database data**.
-
-```bash
-# Remove everything
-make clean
-
-# Remove only PostgreSQL data
-make postgres-clean
-
-# Remove only Redis data
-make redis-clean
-```
-
----
-
-# Notes
-
-* Do not commit `.env` files.
-* Do not commit `data/` directories.
-* Copy all `.env.example` files before starting services.
-* The Docker network name is configured via `DOCKER_NETWORK` in each `.env` file.
+> **Production Safety:** `make clean ENV=prod` and `make <service>-clean ENV=prod` refuse to delete volumes unless `CONFIRM_DESTROY=yes` is explicitly provided.

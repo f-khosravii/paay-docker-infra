@@ -1,0 +1,32 @@
+services:
+  mailpit:
+    image: axllent/mailpit:${MAILPIT_VERSION:-v1.34.1}
+    container_name: paay-${PAAY_ENV:-local}-mailpit
+    profiles:
+      - mailpit
+      - all
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - infra
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend}

@@ -1,0 +1,59 @@
+services:
+  elasticsearch:
+    container_name: paay-${PAAY_ENV:-prod}-elasticsearch
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ "$$(printenv xpack.security.enabled 2>/dev/null || echo true)" != "false" ]; then
+          pw="$${ELASTIC_PASSWORD:-}"
+          if [ -z "$$pw" ] && [ -n "$${ELASTIC_PASSWORD_FILE:-}" ] && [ -r "$${ELASTIC_PASSWORD_FILE}" ]; then
+            pw="$$(cat "$${ELASTIC_PASSWORD_FILE}")"
+            export ELASTIC_PASSWORD="$$pw"
+          fi
+          case "$$pw" in
+            ""|*CHANGE_ME_*)
+              echo "ELASTIC_PASSWORD must be set to a strong password in services/elasticsearch/.env.prod (or ELASTIC_PASSWORD_FILE)" >&2
+              exit 1
+              ;;
+          esac
+        fi
+        if command -v tini >/dev/null 2>&1; then
+          exec tini -- /usr/local/bin/docker-entrypoint.sh eswrapper
+        fi
+        exec /bin/tini -- /usr/local/bin/docker-entrypoint.sh eswrapper
+
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+
+    mem_limit: ${ELASTIC_MEM_LIMIT:-2g}
+    cpus: ${ELASTIC_CPUS:-1.5}
+    pids_limit: ${ELASTIC_PIDS_LIMIT:-256}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  elasticsearch_data:
+    name: paay-${PAAY_ENV:-prod}-elasticsearch-data

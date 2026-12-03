@@ -1,0 +1,13 @@
+services:
+  elasticsearch:
+    restart: unless-stopped
+
+    ports:
+      - "${ELASTIC_BIND_IP:-127.0.0.1}:${ELASTIC_PORT:-9200}:9200"
+
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+
+volumes:
+  elasticsearch_data:
+    name: paay-${PAAY_ENV:-local}-elasticsearch-data

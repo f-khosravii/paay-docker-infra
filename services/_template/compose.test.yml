@@ -1,0 +1,9 @@
+services:
+  __SERVICE__:
+    restart: "no"
+
+    ports:
+      - "${__SERVICE_UPPER___BIND_IP:-127.0.0.1}:${__SERVICE_UPPER___PORT:-8081}:8080"
+
+    tmpfs:
+      - /data:rw,noexec,nosuid,size=${__SERVICE_UPPER___TEST_TMPFS_SIZE:-128m}

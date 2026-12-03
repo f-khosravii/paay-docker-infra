@@ -1,0 +1,28 @@
+services:
+  node-exporter:
+    container_name: paay-${PAAY_ENV:-prod}-node-exporter
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    read_only: true
+    cap_drop:
+      - ALL
+    mem_limit: ${NODE_EXPORTER_MEM_LIMIT:-128m}
+    cpus: ${NODE_EXPORTER_CPUS:-0.25}
+    pids_limit: ${NODE_EXPORTER_PIDS_LIMIT:-50}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}

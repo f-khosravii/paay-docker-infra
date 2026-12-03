@@ -1,0 +1,35 @@
+services:
+  mysql:
+    image: mysql:${MYSQL_VERSION:-8.4}
+    container_name: paay-${PAAY_ENV:-local}-mysql
+    profiles:
+      - mysql
+      - all
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pw=\"$${MYSQL_ROOT_PASSWORD:-}\"; if [ -z \"$$pw\" ] && [ -n \"$${MYSQL_ROOT_PASSWORD_FILE:-}\" ] && [ -r \"$$MYSQL_ROOT_PASSWORD_FILE\" ]; then pw=$$(cat \"$$MYSQL_ROOT_PASSWORD_FILE\"); fi; MYSQL_PWD=\"$$pw\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - infra
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend}

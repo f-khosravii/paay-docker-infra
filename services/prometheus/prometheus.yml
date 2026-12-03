@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Optional edge-proxy metrics (Traefik & APISIX run on PROXY_NETWORK, not DOCKER_NETWORK).
+  # To scrape them, attach Prometheus to PROXY_NETWORK (or a shared monitoring network)
+  # and enable Traefik `--metrics.prometheus=true` + `--entryPoints.metrics.address=:8082`.
+  # - job_name: traefik
+  #   static_configs:
+  #     - targets: ["traefik:8082"]
+  #
+  # - job_name: apisix
+  #   metrics_path: /apisix/prometheus/metrics
+  #   static_configs:
+  #     - targets: ["apisix:9091"]

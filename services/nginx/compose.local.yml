@@ -1,0 +1,6 @@
+services:
+  nginx:
+    restart: unless-stopped
+
+    ports:
+      - "${NGINX_BIND_IP:-127.0.0.1}:${NGINX_PORT:-8081}:80"

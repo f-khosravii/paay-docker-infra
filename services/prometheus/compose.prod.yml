@@ -1,0 +1,38 @@
+services:
+  prometheus:
+    container_name: paay-${PAAY_ENV:-prod}-prometheus
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    volumes:
+      - prometheus_data:/prometheus
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+
+    read_only: true
+    cap_drop:
+      - ALL
+    mem_limit: ${PROMETHEUS_MEM_LIMIT:-512m}
+    cpus: ${PROMETHEUS_CPUS:-0.5}
+    pids_limit: ${PROMETHEUS_PIDS_LIMIT:-100}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  prometheus_data:
+    name: paay-${PAAY_ENV:-prod}-prometheus-data

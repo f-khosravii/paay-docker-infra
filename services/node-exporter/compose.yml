@@ -1,0 +1,40 @@
+services:
+  node-exporter:
+    image: prom/node-exporter:${NODE_EXPORTER_VERSION:-v1.13.1-busybox}
+    container_name: paay-${PAAY_ENV:-local}-node-exporter
+    profiles:
+      - node-exporter
+      - monitoring
+      - all
+
+    env_file:
+      - path: ".env.${PAAY_ENV:-local}"
+        required: false
+
+    pid: host
+    command:
+      - --path.rootfs=/host
+
+    volumes:
+      - /:/host:${NODE_EXPORTER_MOUNT_MODE:-ro,rslave}
+
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9100/metrics"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - infra
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend}

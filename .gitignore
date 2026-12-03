@@ -1,17 +1,24 @@
-# env files
+# Environment files
 .env
+.env.*
 **/.env
+**/.env.*
+!.env*.example
+!**/.env*.example
 
-# volumes/data
+# Local data / overrides
 **/data
 
-# mac/linux junk
-.DS_Store
+# Backups (keep directory placeholder)
+**/backups/*
+!backups/.gitkeep
 
-# logs
+# OS / IDE junk
+.DS_Store
+.idea
+
+# Logs
 *.log
 
-# init scripts (optional - remove if you want to commit them)
+# Custom local sql scripts
 **/init/*.sql
-
-.idea

@@ -1,0 +1,51 @@
+services:
+  mysql:
+    container_name: paay-${PAAY_ENV:-prod}-mysql
+    restart: unless-stopped
+
+    env_file:
+      - path: .env.prod
+        required: false
+
+    entrypoint:
+      - sh
+      - -c
+      - |
+        pw="$${MYSQL_ROOT_PASSWORD:-}"
+        if [ -z "$$pw" ] && [ -n "$${MYSQL_ROOT_PASSWORD_FILE:-}" ] && [ -r "$${MYSQL_ROOT_PASSWORD_FILE}" ]; then
+          pw="$$(cat "$${MYSQL_ROOT_PASSWORD_FILE}")"
+        fi
+        case "$$pw" in
+          ""|*CHANGE_ME_*)
+            echo "MYSQL_ROOT_PASSWORD must be set to a strong password in services/mysql/.env.prod (or MYSQL_ROOT_PASSWORD_FILE)" >&2
+            exit 1
+            ;;
+        esac
+        if command -v docker-entrypoint.sh >/dev/null 2>&1; then
+          exec docker-entrypoint.sh mysqld
+        fi
+        exec /entrypoint.sh mysqld
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+    mem_limit: ${MYSQL_MEM_LIMIT:-1g}
+    cpus: ${MYSQL_CPUS:-1.0}
+    pids_limit: ${MYSQL_PIDS_LIMIT:-200}
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+
+volumes:
+  mysql_data:
+    name: paay-${PAAY_ENV:-prod}-mysql-data

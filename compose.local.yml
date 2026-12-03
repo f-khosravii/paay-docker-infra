@@ -1,0 +1,16 @@
+include:
+  - services/postgres/compose.local.yml
+  - services/redis/compose.local.yml
+  - services/mariadb/compose.local.yml
+  - services/mysql/compose.local.yml
+  - services/elasticsearch/compose.local.yml
+  - services/traefik/compose.local.yml
+  - services/nginx/compose.local.yml
+  - services/apache/compose.local.yml
+  - services/mailpit/compose.local.yml
+  - services/rustfs/compose.local.yml
+  - services/prometheus/compose.local.yml
+  - services/node-exporter/compose.local.yml
+  - services/grafana/compose.local.yml
+  - services/portainer/compose.local.yml
+  - services/apisix/compose.local.yml

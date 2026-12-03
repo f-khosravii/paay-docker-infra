@@ -1,0 +1,14 @@
+services:
+  rustfs:
+    restart: unless-stopped
+
+    ports:
+      - "${RUSTFS_BIND_IP:-127.0.0.1}:${RUSTFS_API_PORT:-9000}:9000"
+      - "${RUSTFS_BIND_IP:-127.0.0.1}:${RUSTFS_CONSOLE_PORT:-9001}:9001"
+
+    volumes:
+      - rustfs_data:/data
+
+volumes:
+  rustfs_data:
+    name: paay-${PAAY_ENV:-local}-rustfs-data

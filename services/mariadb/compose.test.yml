@@ -1,0 +1,20 @@
+services:
+  mariadb:
+    restart: "no"
+
+    command:
+      - --innodb-flush-log-at-trx-commit=0
+      - --sync-binlog=0
+
+    ports:
+      - "${MARIADB_BIND_IP:-127.0.0.1}:${MARIADB_PORT:-3307}:3306"
+
+    tmpfs:
+      - /var/lib/mysql:rw,noexec,nosuid,size=${MARIADB_TEST_TMPFS_SIZE:-512m}
+
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
