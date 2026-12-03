@@ -1,6 +1,6 @@
 services:
   traefik:
-    image: traefik:${TRAEFIK_VERSION:-v3.3}
+    image: traefik:${TRAEFIK_VERSION:-v3.6}
     container_name: paay-${PAAY_ENV:-local}-traefik
     profiles:
       - traefik
