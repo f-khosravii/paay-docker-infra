@@ -53,7 +53,7 @@ read_env_var() {
     ' "$file"
 }
 
-script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+script_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 service_dir="$(dirname "$script_dir")"
 env_file="$service_dir/.env.$env_name"
 container="${CONTAINER_NAME:-paay-${env_name}-postgres}"
@@ -91,103 +91,69 @@ fi
 
 target_db="${db_name:-postgres}"
 
+restore_single_db_script="$(cat <<'EOSCRIPT'
+set -eu
+trap 'rm -f /tmp/restore.sql' EXIT
+pw="${POSTGRES_PASSWORD:-}"
+if [ -z "$pw" ] && [ -n "${POSTGRES_PASSWORD_FILE:-}" ] && [ -r "$POSTGRES_PASSWORD_FILE" ]; then
+    pw="$(cat "$POSTGRES_PASSWORD_FILE")"
+fi
+if [ -n "$pw" ]; then export PGPASSWORD="$pw"; fi
+cat > /tmp/restore.sql
+exists="$(psql -tA -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" <<-'EOSQL'
+    SELECT 1 FROM pg_database WHERE datname = :'db';
+EOSQL
+)"
+if [ "$exists" != "1" ]; then
+    psql -v ON_ERROR_STOP=1 -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" <<-'EOSQL'
+        SELECT format('CREATE DATABASE %I', :'db')\gexec
+EOSQL
+fi
+psql -v ON_ERROR_STOP=1 -U "$1" -d "$2" < /tmp/restore.sql
+if [ -n "$3" ]; then
+    psql -v ON_ERROR_STOP=1 -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" -v owner="$3" <<-'EOSQL'
+        SELECT format('ALTER DATABASE %I OWNER TO %I', :'db', :'owner')\gexec
+        SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'db')\gexec
+        SELECT format('GRANT ALL ON DATABASE %I TO %I', :'db', :'owner')\gexec
+EOSQL
+elif [ "$exists" != "1" ]; then
+    echo "Note: database '$2' was auto-created owned by '$1'. Pass OWNER=<role> or run 'make postgres-create-app' to restrict PUBLIC access."
+fi
+EOSCRIPT
+)"
+
+restore_cluster_script="$(cat <<'EOSCRIPT'
+set -eu
+trap 'rm -f /tmp/restore.raw.sql /tmp/restore.sql' EXIT
+pw="${POSTGRES_PASSWORD:-}"
+if [ -z "$pw" ] && [ -n "${POSTGRES_PASSWORD_FILE:-}" ] && [ -r "$POSTGRES_PASSWORD_FILE" ]; then
+    pw="$(cat "$POSTGRES_PASSWORD_FILE")"
+fi
+if [ -n "$pw" ]; then export PGPASSWORD="$pw"; fi
+cat > /tmp/restore.raw.sql
+sed -e "/^DROP ROLE IF EXISTS $1;$/d" -e "/^CREATE ROLE $1;$/d" -e "/^DROP ROLE IF EXISTS .$1.;$/d" -e "/^CREATE ROLE .$1.;$/d" /tmp/restore.raw.sql > /tmp/restore.sql
+rm -f /tmp/restore.raw.sql
+psql -v ON_ERROR_STOP=1 -U "$1" -d "$2" < /tmp/restore.sql
+EOSCRIPT
+)"
+
+stream_backup() {
+    case "$backup_file" in
+        *.gz)
+            gzip -t "$backup_file"
+            gunzip -c "$backup_file"
+            ;;
+        *)
+            cat "$backup_file"
+            ;;
+    esac
+}
+
 echo "Restoring '$backup_file' into '$container' (database: $target_db)..."
-case "$backup_file" in
-    *.gz)
-        gzip -t "$backup_file"
-        if [ -n "$db_name" ]; then
-            docker exec -i "$container" sh -c '
-                set -eu
-                trap "rm -f /tmp/restore.sql" EXIT
-                pw="${POSTGRES_PASSWORD:-}"
-                if [ -z "$pw" ] && [ -n "${POSTGRES_PASSWORD_FILE:-}" ] && [ -r "$POSTGRES_PASSWORD_FILE" ]; then
-                    pw="$(cat "$POSTGRES_PASSWORD_FILE")"
-                fi
-                if [ -n "$pw" ]; then export PGPASSWORD="$pw"; fi
-                gunzip -c > /tmp/restore.sql
-                exists="$(psql -tA -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" <<-"EOSQL"
-                    SELECT 1 FROM pg_database WHERE datname = :'db';
-EOSQL
-                )"
-                if [ "$exists" != "1" ]; then
-                    psql -v ON_ERROR_STOP=1 -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" <<-"EOSQL"
-                        SELECT format('CREATE DATABASE %I', :'db')\gexec
-EOSQL
-                fi
-                psql -v ON_ERROR_STOP=1 -U "$1" -d "$2" < /tmp/restore.sql
-                if [ -n "$3" ]; then
-                    psql -v ON_ERROR_STOP=1 -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" -v owner="$3" <<-"EOSQL"
-                        SELECT format('ALTER DATABASE %I OWNER TO %I', :'db', :'owner')\gexec
-                        SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'db')\gexec
-                        SELECT format('GRANT ALL ON DATABASE %I TO %I', :'db', :'owner')\gexec
-EOSQL
-                elif [ "$exists" != "1" ]; then
-                    echo "Note: database '$2' was auto-created owned by '$1'. Pass OWNER=<role> or run 'make postgres-create-app' to restrict PUBLIC access."
-                fi
-            ' sh "$pg_user" "$target_db" "$owner_role" < "$backup_file"
-        else
-            docker exec -i "$container" sh -c '
-                set -eu
-                trap "rm -f /tmp/restore.raw.sql /tmp/restore.sql" EXIT
-                pw="${POSTGRES_PASSWORD:-}"
-                if [ -z "$pw" ] && [ -n "${POSTGRES_PASSWORD_FILE:-}" ] && [ -r "$POSTGRES_PASSWORD_FILE" ]; then
-                    pw="$(cat "$POSTGRES_PASSWORD_FILE")"
-                fi
-                if [ -n "$pw" ]; then export PGPASSWORD="$pw"; fi
-                gunzip -c > /tmp/restore.raw.sql
-                sed -e "/^DROP ROLE IF EXISTS $1;$/d" -e "/^CREATE ROLE $1;$/d" -e "/^DROP ROLE IF EXISTS .$1.;$/d" -e "/^CREATE ROLE .$1.;$/d" /tmp/restore.raw.sql > /tmp/restore.sql
-                rm -f /tmp/restore.raw.sql
-                psql -v ON_ERROR_STOP=1 -U "$1" -d "$2" < /tmp/restore.sql
-            ' sh "$pg_user" "$target_db" < "$backup_file"
-        fi
-        ;;
-    *)
-        if [ -n "$db_name" ]; then
-            docker exec -i "$container" sh -c '
-                set -eu
-                trap "rm -f /tmp/restore.sql" EXIT
-                pw="${POSTGRES_PASSWORD:-}"
-                if [ -z "$pw" ] && [ -n "${POSTGRES_PASSWORD_FILE:-}" ] && [ -r "$POSTGRES_PASSWORD_FILE" ]; then
-                    pw="$(cat "$POSTGRES_PASSWORD_FILE")"
-                fi
-                if [ -n "$pw" ]; then export PGPASSWORD="$pw"; fi
-                cat > /tmp/restore.sql
-                exists="$(psql -tA -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" <<-"EOSQL"
-                    SELECT 1 FROM pg_database WHERE datname = :'db';
-EOSQL
-                )"
-                if [ "$exists" != "1" ]; then
-                    psql -v ON_ERROR_STOP=1 -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" <<-"EOSQL"
-                        SELECT format('CREATE DATABASE %I', :'db')\gexec
-EOSQL
-                fi
-                psql -v ON_ERROR_STOP=1 -U "$1" -d "$2" < /tmp/restore.sql
-                if [ -n "$3" ]; then
-                    psql -v ON_ERROR_STOP=1 -U "$1" -d "${POSTGRES_DB:-postgres}" -v db="$2" -v owner="$3" <<-"EOSQL"
-                        SELECT format('ALTER DATABASE %I OWNER TO %I', :'db', :'owner')\gexec
-                        SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'db')\gexec
-                        SELECT format('GRANT ALL ON DATABASE %I TO %I', :'db', :'owner')\gexec
-EOSQL
-                elif [ "$exists" != "1" ]; then
-                    echo "Note: database '$2' was auto-created owned by '$1'. Pass OWNER=<role> or run 'make postgres-create-app' to restrict PUBLIC access."
-                fi
-            ' sh "$pg_user" "$target_db" "$owner_role" < "$backup_file"
-        else
-            docker exec -i "$container" sh -c '
-                set -eu
-                trap "rm -f /tmp/restore.raw.sql /tmp/restore.sql" EXIT
-                pw="${POSTGRES_PASSWORD:-}"
-                if [ -z "$pw" ] && [ -n "${POSTGRES_PASSWORD_FILE:-}" ] && [ -r "$POSTGRES_PASSWORD_FILE" ]; then
-                    pw="$(cat "$POSTGRES_PASSWORD_FILE")"
-                fi
-                if [ -n "$pw" ]; then export PGPASSWORD="$pw"; fi
-                cat > /tmp/restore.raw.sql
-                sed -e "/^DROP ROLE IF EXISTS $1;$/d" -e "/^CREATE ROLE $1;$/d" -e "/^DROP ROLE IF EXISTS .$1.;$/d" -e "/^CREATE ROLE .$1.;$/d" /tmp/restore.raw.sql > /tmp/restore.sql
-                rm -f /tmp/restore.raw.sql
-                psql -v ON_ERROR_STOP=1 -U "$1" -d "$2" < /tmp/restore.sql
-            ' sh "$pg_user" "$target_db" < "$backup_file"
-        fi
-        ;;
-esac
+if [ -n "$db_name" ]; then
+    stream_backup | docker exec -i "$container" sh -c "$restore_single_db_script" sh "$pg_user" "$target_db" "$owner_role"
+else
+    stream_backup | docker exec -i "$container" sh -c "$restore_cluster_script" sh "$pg_user" "$target_db"
+fi
 
 echo "Restore completed."

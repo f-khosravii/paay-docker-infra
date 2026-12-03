@@ -50,7 +50,7 @@ read_env_var() {
     ' "$file"
 }
 
-script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+script_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 service_dir="$(dirname "$script_dir")"
 parent_dir="$(dirname "$service_dir")"
 grandparent_dir="$(dirname "$parent_dir")"
