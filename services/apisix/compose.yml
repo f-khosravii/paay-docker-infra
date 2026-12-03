@@ -57,7 +57,7 @@ services:
       - ./conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
 
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9092/v1/healthcheck >/dev/null || exit 1"]
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9092 && printf 'GET /v1/healthcheck HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -qE '^HTTP/1\\.[01] 200' <&3"]
       interval: 15s
       timeout: 5s
       retries: 10
