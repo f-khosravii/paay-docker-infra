@@ -123,3 +123,54 @@ make mysql-restore ENV=prod BACKUP=backups/file.sql.gz [DB=app_prod] CONFIRM_RES
 ```
 
 > **Production Safety:** `make clean ENV=prod` and `make <service>-clean ENV=prod` refuse to delete volumes unless `CONFIRM_DESTROY=yes` is explicitly provided.
+
+---
+
+## Connecting Application Repositories
+
+Application repositories only need a lightweight `compose.yml` joining the external `proxy*` and/or `backend*` networks—no database or Traefik boilerplate duplicated per repo:
+
+```yaml
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: "postgresql://app_user:${APP_DB_PASS}@paay-prod-postgres:5432/app_prod"
+      REDIS_URL: "redis://:${REDIS_PASS}@paay-prod-redis:6379/0"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.my-app.rule=Host(`app.example.com`)"
+      - "traefik.http.routers.my-app.entrypoints=websecure"
+      - "traefik.http.routers.my-app.tls.certresolver=letsencrypt"
+      - "traefik.http.services.my-app.loadbalancer.server.port=8000"
+      - "traefik.docker.network=proxy-prod"
+    networks:
+      - proxy_net
+      - backend_net
+
+networks:
+  proxy_net:
+    external: true
+    name: ${PROXY_NETWORK:-proxy-prod}
+  backend_net:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+```
+
+> For `local` development, switch `paay-prod-*` hostnames to `paay-local-*` (or set `PAAY_ENV`) and use `PROXY_NETWORK=proxy` / `DOCKER_NETWORK=backend`.
+
+---
+
+## Secure Dashboard Access in Production (SSH Tunnel)
+
+Admin UIs (`grafana`, `portainer`, `prometheus`, `mailpit`) bind no public ports in `prod`. To open them safely without exposing public routes, look up the container IP on the server and forward over SSH:
+
+```bash
+# On the server: find container IP (e.g., Grafana on backend-prod)
+docker inspect -f '{{(index .NetworkSettings.Networks "backend-prod").IPAddress}}' paay-prod-grafana
+
+# From your workstation: tunnel local port 3000 to that container IP
+ssh -N -L 3000:<CONTAINER_IP>:3000 <user>@<server> -p <ssh_port>
+# Then open http://127.0.0.1:3000 locally
+```
+

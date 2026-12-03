@@ -114,3 +114,54 @@ make mysql-restore ENV=prod BACKUP=backups/file.sql.gz [DB=app_prod] CONFIRM_RES
 ```
 
 > **محافظت در پروداکشن:** اجرای `make clean ENV=prod` و `make <service>-clean ENV=prod` بدون تایید صریح `CONFIRM_DESTROY=yes` مسدود است.
+
+---
+
+## اتصال مخزن اپلیکیشن‌ها به این زیرساخت
+
+پروژه‌های اپلیکیشن فقط کافی است در `compose.yml` خود به شبکه‌های خارجی `proxy*` و `backend*` وصل شوند و دیگر نیازی به تکرار تنظیمات دیتابیس یا Traefik ندارند:
+
+```yaml
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: "postgresql://app_user:${APP_DB_PASS}@paay-prod-postgres:5432/app_prod"
+      REDIS_URL: "redis://:${REDIS_PASS}@paay-prod-redis:6379/0"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.my-app.rule=Host(`app.example.com`)"
+      - "traefik.http.routers.my-app.entrypoints=websecure"
+      - "traefik.http.routers.my-app.tls.certresolver=letsencrypt"
+      - "traefik.http.services.my-app.loadbalancer.server.port=8000"
+      - "traefik.docker.network=proxy-prod"
+    networks:
+      - proxy_net
+      - backend_net
+
+networks:
+  proxy_net:
+    external: true
+    name: ${PROXY_NETWORK:-proxy-prod}
+  backend_net:
+    external: true
+    name: ${DOCKER_NETWORK:-backend-prod}
+```
+
+> در محیط `local` به‌جای پیشوند `paay-prod-*` از `paay-local-*` و شبکه‌های پیش‌فرض `proxy` و `backend` استفاده کنید.
+
+---
+
+## دسترسی امن به داشبوردها در پروداکشن (SSH Tunnel)
+
+سرویس‌های مدیریتی مثل `grafana`، `portainer`، `prometheus` و `mailpit` در محیط `prod` هیچ پورت عمومی باز نمی‌کنند. برای دسترسی امن بدون بازکردن پورت روی اینترنت، از تانل SSH استفاده کنید:
+
+```bash
+# روی سرور: دریافت IP کانتینر (مثلاً Grafana روی شبکه backend-prod)
+docker inspect -f '{{(index .NetworkSettings.Networks "backend-prod").IPAddress}}' paay-prod-grafana
+
+# روی سیستم خودتان: فوروارد پورت محلی ۳۰۰۰ به IP کانتینر
+ssh -N -L 3000:<CONTAINER_IP>:3000 <user>@<server> -p <ssh_port>
+# سپس باز کردن http://127.0.0.1:3000 در مرورگر محلی
+```
+
