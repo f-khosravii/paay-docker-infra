@@ -228,7 +228,9 @@ endif
 %-down:
 	$(COMPOSE_SVC) down
 
-%-restart: %-down %-up
+%-restart: network
+	$(COMPOSE_SVC) down
+	$(COMPOSE_SVC) up -d
 
 %-logs:
 	$(COMPOSE_SVC) logs -f
