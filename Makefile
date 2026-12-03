@@ -70,6 +70,7 @@ endif
         redis-exec elasticsearch-health rustfs-health
 
 help:
+ifneq ($(IS_CMD),)
 	@echo Paay Docker Infra (ENV=$(ENV), BACKEND=$(NETWORK), PROXY=$(PROXY_NET))
 	@echo Services: $(SERVICES)
 	@echo.
@@ -95,9 +96,37 @@ help:
 	@echo   make mariadb-exec / mariadb-create-app / mariadb-backup / mariadb-restore
 	@echo   make mysql-exec / mysql-create-app / mysql-backup / mysql-restore
 	@echo   make redis-exec / elasticsearch-health / rustfs-health
+else
+	@printf '%s\n' \
+		'Paay Docker Infra (ENV=$(ENV), BACKEND=$(NETWORK), PROXY=$(PROXY_NET))' \
+		'Services: $(SERVICES)' \
+		'' \
+		'Usage: make <target> [ENV=local|test|prod] [PROFILES=all|traefik,nginx,...]' \
+		'' \
+		'Core commands:' \
+		'  make setup [ENV=...]          Copy missing .env.$(ENV) files for root and all services' \
+		'  make init  [ENV=...]          Run setup, create networks, and start core services (or PROFILES=...)' \
+		'  make up / down [ENV=...]      Start or stop services (core by default; add PROFILES=all or svc1,svc2)' \
+		'  make restart [ENV=...]        Restart services' \
+		'  make logs / ps [ENV=...]      Follow logs or show container status' \
+		'  make config [ENV=...]         Validate merged Compose configuration' \
+		'  make verify                   Verify root includes, Compose overlays, and overrides for all services' \
+		'  make clean [ENV=...]          Stop services and remove volumes (blocked in prod without CONFIRM_DESTROY=yes)' \
+		'  make list                     List auto-discovered service modules' \
+		'' \
+		'Modular service commands (works for any service in services/*):' \
+		'  make <service>-up [ENV=...]' \
+		'  make <service>-down / restart / logs / ps / config / clean [ENV=...]' \
+		'' \
+		'Operational helpers:' \
+		'  make postgres-exec / postgres-create-app / postgres-backup / postgres-restore' \
+		'  make mariadb-exec / mariadb-create-app / mariadb-backup / mariadb-restore' \
+		'  make mysql-exec / mysql-create-app / mysql-backup / mysql-restore' \
+		'  make redis-exec / elasticsearch-health / rustfs-health'
+endif
 
 list:
-	@echo Discovered services: $(SERVICES)
+	@echo "Discovered services: $(SERVICES)"
 
 verify:
 ifneq ($(IS_CMD),)
@@ -116,7 +145,7 @@ else
 		grep -Eq "^[[:space:]]*-[[:space:]]*services/$$s/compose\.test\.yml([[:space:]]*#.*)?[[:space:]]*$$" compose.test.yml || { echo "Missing include in compose.test.yml: services/$$s/compose.test.yml" >&2; exit 1; }; \
 		grep -Eq "^[[:space:]]*-[[:space:]]*services/$$s/compose\.prod\.yml([[:space:]]*#.*)?[[:space:]]*$$" compose.prod.yml || { echo "Missing include in compose.prod.yml: services/$$s/compose.prod.yml" >&2; exit 1; }; \
 	done
-	@echo All discovered services ($(SERVICES)) are registered in all root compose overlays.
+	@echo "All discovered services ($(SERVICES)) are registered in all root compose overlays."
 endif
 	docker compose --profile all config --quiet
 	docker compose --profile all -f compose.yml config --quiet
